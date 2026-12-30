@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI 사진 보정 추천</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 20px 16px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      background: #0d0d0f;
+      color: #f4f4f5;
+    }
+    .app { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    .sub { font-size: 0.85rem; color: #9a9aa4; margin: 0 0 18px; }
+
+    .upload-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 180px;
+      border: 1.5px dashed #32323a;
+      border-radius: 14px;
+      background: #16161a;
+      color: #a1a1aa;
+      font-size: 0.92rem;
+      cursor: pointer;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .upload-box img {
+      width: 100%;
+      max-height: 280px;
+      object-fit: cover;
+      display: none;
+    }
+    input[type="file"] { display: none; }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: #a1a1aa;
+      margin: 10px 0 6px;
+    }
+    select, button {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      font-size: 0.96rem;
+      border: 1px solid #2c2c34;
+      background: #18181c;
+      color: #fff;
+    }
+    button.primary {
+      margin-top: 14px;
+      background: #3b66ff;
+      border: none;
+      font-weight: 700;
+    }
+    button.secondary {
+      margin-top: 10px;
+      background: #23232a;
+      border: 1px solid #35353f;
+      font-weight: 600;
+    }
+
+    .card {
+      margin-top: 18px;
+      background: #151519;
+      border: 1px solid #27272f;
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .meta {
+      font-size: 0.8rem;
+      color: #a1a1aa;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #26262e;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .item {
+      background: #1e1e24;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+    }
+    .item .val {
+      font-weight: 700;
+      color: #82a6ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>AI 사진 보정 추천</h1>
+    <p class="sub">사진 선택 → 목적·분위기 고르면 모바일용 핵심 수치만 딱 알려줘.</p>
+
+    <label class="upload-box" for="photo">
+      <span id="placeholder">여기를 눌러 사진 선택</span>
+      <img id="preview" alt="미리보기" />
+    </label>
+    <input type="file" id="photo" accept="image/*" />
+
+    <label for="purpose">사용 목적</label>
+    <select id="purpose">
+      <option value="insta">인스타그램 업로드</option>
+      <option value="archive">일상 / 아카이브</option>
+      <option value="print">인쇄 / 포스터</option>
+    </select>
+
+    <label for="mood">원하는 느낌</label>
+    <select id="mood">
+      <option value="dystopian">디스토피아 (차가운 도시)</option>
+      <option value="noir">느와르 / 저채도</option>
+      <option value="warm-film">따뜻한 필름</option>
+      <option value="cyber-night">네온 / 야경</option>
+    </select>
+
+    <button class="primary" id="run">보정값 추천받기</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    const photoInput = document.getElementById('photo');
+    const preview = document.getElementById('preview');
+    const placeholder = document.getElementById('placeholder');
+    const resultEl = document.getElementById('result');
+    const runBtn = document.getElementById('run');
+
+    const PRESETS = {
+      dystopian: {
+        exposure: -0.35, contrast: 24, highlights: -55, shadows: -15,
+        whites: -10, blacks: -22, temp: -16, vibrance: -20,
+        saturation: -16, clarity: 18, sharpness: 20, vignette: -15
+      },
+      noir: {
+        exposure: -0.25, contrast: 35, highlights: -40, shadows: -10,
+        whites: 10, blacks: -30, temp: -8, vibrance: -65,
+        saturation: -75, clarity: 22, sharpness: 25, vignette: -22
+      },
+      'warm-film': {
+        exposure: 0.1, contrast: 12, highlights: -30, shadows: 22,
+        whites: 8, blacks: 10, temp: 16, vibrance: 10,
+        saturation: -6, clarity: -4, sharpness: 12, vignette: -10
+      },
+      'cyber-night': {
+        exposure: -0.2, contrast: 26, highlights: -60, shadows: 20,
+        whites: 12, blacks: -18, temp: -20, vibrance: 16,
+        saturation: 6, clarity: 16, sharpness: 22, vignette: -14
+      }
+    };
+
+    const NAMES = {
+      exposure: '노출',
+      contrast: '대비',
+      highlights: '하이라이트',
+      shadows: '섀도우',
+      whites: '화이트',
+      blacks: '블랙',
+      temp: '색온도',
+      vibrance: '생동감',
+      saturation: '채도',
+      clarity: '선명도',
+      sharpness: '샤프닝',
+      vignette: '비네팅'
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const fmt = (k, v) => k === 'exposure'
+      ? (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2))
+      : (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`);
+
+    function analyze(img) {
+      const s = 80;
+      const c = document.createElement('canvas');
+      c.width = s; c.height = s;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, s, s);
+      const { data } = ctx.getImageData(0, 0, s, s);
+
+      let luma = 0, sat = 0, rSum = 0, bSum = 0, high = 0, low = 0;
+      const total = s * s;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        luma += l;
+        sat += max === 0 ? 0 : (max - min) / max;
+        rSum += r;
+        bSum += b;
+        if (l > 0.88) high++;
+        if (l < 0.12) low++;
+      }
+
+      return {
+        luma: luma / total,
+        sat: sat / total,
+        highRatio: high / total,
+        lowRatio: low / total,
+        warmBias: (rSum - bSum) / (total * 255)
+      };
+    }
+
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+      placeholder.style.display = 'none';
+    });
+
+    runBtn.addEventListener('click', () => {
+      const mood = document.getElementById('mood').value;
+      const purpose = document.getElementById('purpose').value;
+      const rec = { ...PRESETS[mood] };
+
+      let metaText = '사진 미선택 · 기본 무드 프리셋 기준';
+      if (preview.src && preview.complete && preview.naturalWidth) {
+        const info = analyze(preview);
+        rec.exposure = clamp(rec.exposure + (0.45 - info.luma) * 1.0, -2, 2);
+        if (info.highRatio > 0.08) rec.highlights = clamp(rec.highlights - Math.round(info.highRatio * 100), -100, 100);
+        if (info.lowRatio > 0.18) rec.shadows = clamp(rec.shadows + Math.round(info.lowRatio * 70), -100, 100);
+        if (info.sat > 0.45) rec.saturation = clamp(rec.saturation - 8, -100, 100);
+        rec.temp = clamp(rec.temp - Math.round(info.warmBias * 35), -100, 100);
+        metaText = `밝기 ${(info.luma * 100).toFixed(0)}% · 채도 ${(info.sat * 100).toFixed(0)}% · 하이라이트 날림 ${(info.highRatio * 100).toFixed(1)}%`;
+      }
+
+      if (purpose === 'insta') {
+        rec.contrast = clamp(rec.contrast + 6, -100, 100);
+        rec.clarity = clamp(rec.clarity + 6, -100, 100);
+      } else if (purpose === 'print') {
+        rec.exposure = clamp(rec.exposure + 0.15, -2, 2);
+        rec.shadows = clamp(rec.shadows + 10, -100, 100);
+      }
+
+      const itemsHtml = Object.entries(rec)
+        .map(([k, v]) => `<div class="item"><span>${NAMES[k]}</span><span class="val">${fmt(k, v)}</span></div>`)
+        .join('');
+
+      resultEl.innerHTML = `
+        <div class="card">
+          <div class="meta">${metaText}</div>
+          <div class="grid">${itemsHtml}</div>
+          <button class="secondary" id="copyBtn">메모용 텍스트 복사</button>
+        </div>
+      `;
+
+      document.getElementById('copyBtn').onclick = () => {
+        const text = Object.entries(rec)
+          .map(([k, v]) => `${NAMES[k]}: ${fmt(k, v)}`)
+          .join('\n');
+        navigator.clipboard?.writeText(text).then(() => {
+          const btn = document.getElementById('copyBtn');
+          btn.textContent = '복사 완료!';
+          setTimeout(() => { btn.textContent = '메모용 텍스트 복사'; }, 1200);
+        });
+      };
+    });
+  </script>
+</body>
+</html>
